@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>오늘 할일</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --primary:         #1565C0;
+      --primary-dark:    #003C8F;
+      --on-primary:      #FFFFFF;
+      --surface:         #FFFFFF;
+      --surface-variant: #F3F6FB;
+      --background:      #E8EEF4;
+      --on-surface:      #1A1C1E;
+      --on-surface-sub:  #44474F;
+      --outline:         #74777F;
+      --outline-variant: #C4C7CF;
+      --error:           #B3261E;
+      --error-bg:        #FDECEA;
+
+      --high-bg:   #FDECEA; --high-fg:   #C62828;
+      --medium-bg: #FFF8E1; --medium-fg: #E65100;
+      --low-bg:    #E8F5E9; --low-fg:    #2E7D32;
+
+      --shadow-1: 0 1px 3px rgba(0,0,0,.10), 0 1px 2px rgba(0,0,0,.07);
+      --shadow-2: 0 3px 8px rgba(0,0,0,.12), 0 1px 3px rgba(0,0,0,.08);
+      --radius-card: 16px;
+      --radius-item: 12px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Noto Sans KR', sans-serif;
+      background: var(--background);
+      min-height: 100vh;
+      color: var(--on-surface);
+    }
+
+    /* ── Loading ── */
+    #loading-screen {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--background);
+      z-index: 100;
+    }
+
+    .spinner {
+      width: 40px;
+      height: 40px;
+      border: 3px solid var(--outline-variant);
+      border-top-color: var(--primary);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Auth Screen ── */
+    #auth-screen {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+    }
+
+    .auth-card {
+      background: var(--surface);
+      border-radius: var(--radius-card);
+      padding: 32px 28px;
+      width: 100%;
+      max-width: 400px;
+      box-shadow: var(--shadow-2);
+    }
+
+    .auth-logo {
+      text-align: center;
+      margin-bottom: 28px;
+    }
+
+    .auth-logo .material-icons-round {
+      font-size: 48px;
+      color: var(--primary);
+      display: block;
+      margin-bottom: 8px;
+    }
+
+    .auth-logo h1 {
+      font-size: 1.5rem;
+      font-weight: 600;
+    }
+
+    .auth-logo p {
+      font-size: 0.875rem;
+      color: var(--on-surface-sub);
+      margin-top: 4px;
+    }
+
+    .auth-form {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* ── MD Outlined Text Field (공통) ── */
+    .field-wrap { position: relative; }
+
+    .field-wrap input {
+      width: 100%;
+      height: 56px;
+      padding: 20px 16px 8px;
+      border: 1.5px solid var(--outline-variant);
+      border-radius: 8px;
+      font-family: inherit;
+      font-size: 1rem;
+      color: var(--on-surface);
+      background: var(--surface-variant);
+      outline: none;
+      transition: border-color 0.2s, background 0.2s;
+    }
+
+    .field-wrap input:focus {
+      border-color: var(--primary);
+      border-width: 2px;
+      background: var(--surface);
+    }
+
+    .field-wrap label {
+      position: absolute;
+      left: 16px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 1rem;
+      color: var(--on-surface-sub);
+      pointer-events: none;
+      transition: top 0.15s, transform 0.15s, font-size 0.15s, color 0.15s;
+    }
+
+    .field-wrap input:focus ~ label,
+    .field-wrap input:not(:placeholder-shown) ~ label {
+      top: 14px;
+      transform: none;
+      font-size: 0.72rem;
+      color: var(--primary);
+      font-weight: 500;
+    }
+
+    .auth-msg {
+      font-size: 0.85rem;
+      padding: 10px 14px;
+      border-radius: 8px;
+      display: none;
+      line-height: 1.5;
+    }
+
+    .auth-msg.error   { display: block; background: var(--error-bg);  color: var(--error); }
+    .auth-msg.success { display: block; background: var(--low-bg);    color: var(--low-fg); }
+
+    .auth-submit {
+      width: 100%;
+      height: 48px;
+      background: var(--primary);
+      color: var(--on-primary);
+      border: none;
+      border-radius: 24px;
+      font-family: inherit;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+      margin-top: 4px;
+    }
+
+    .auth-submit:hover    { background: var(--primary-dark); }
+    .auth-submit:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    .auth-toggle {
+      text-align: center;
+      font-size: 0.875rem;
+      color: var(--on-surface-sub);
+    }
+
+    .auth-toggle button {
+      background: none;
+      border: none;
+      color: var(--primary);
+      font-family: inherit;
+      font-size: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 0 2px;
+    }
+
+    /* ── App Bar ── */
+    .app-bar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--primary);
+      color: var(--on-primary);
+      display: flex;
+      align-items: center;
+      padding: 0 16px 0 20px;
+      height: 64px;
+      gap: 12px;
+      box-shadow: var(--shadow-2);
+    }
+
+    .app-bar-title {
+      font-size: 1.25rem;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      flex: 1;
+    }
+
+    .user-email {
+      font-size: 0.8rem;
+      opacity: 0.85;
+      max-width: 160px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .logout-btn {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(255,255,255,0.15);
+      border: none;
+      color: var(--on-primary);
+      cursor: pointer;
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-family: inherit;
+      font-size: 0.8rem;
+      font-weight: 500;
+      transition: background 0.15s;
+      white-space: nowrap;
+    }
+
+    .logout-btn:hover { background: rgba(255,255,255,0.25); }
+    .logout-btn .material-icons-round { font-size: 16px; }
+
+    /* ── Layout ── */
+    .container {
+      max-width: 640px;
+      margin: 0 auto;
+      padding: 24px 16px 80px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* ── Input Card ── */
+    .input-card {
+      background: var(--surface);
+      border-radius: var(--radius-card);
+      padding: 20px;
+      box-shadow: var(--shadow-1);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .input-actions {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .seg-group {
+      display: flex;
+      flex: 1;
+      min-width: 0;
+      border: 1.5px solid var(--outline-variant);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .seg-btn {
+      flex: 1;
+      padding: 9px 4px;
+      border: none;
+      background: transparent;
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 500;
+      cursor: pointer;
+      color: var(--on-surface-sub);
+      transition: background 0.15s, color 0.15s;
+      white-space: nowrap;
+    }
+
+    .seg-btn + .seg-btn { border-left: 1px solid var(--outline-variant); }
+    .seg-btn.active-high   { background: var(--high-bg);   color: var(--high-fg); }
+    .seg-btn.active-medium { background: var(--medium-bg); color: var(--medium-fg); }
+    .seg-btn.active-low    { background: var(--low-bg);    color: var(--low-fg); }
+
+    .add-btn {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 10px 20px;
+      background: var(--primary);
+      color: var(--on-primary);
+      border: none;
+      border-radius: 20px;
+      font-family: inherit;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: var(--shadow-1);
+      transition: background 0.2s, box-shadow 0.2s;
+      white-space: nowrap;
+    }
+
+    .add-btn:hover    { background: var(--primary-dark); box-shadow: var(--shadow-2); }
+    .add-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .add-btn .material-icons-round { font-size: 18px; }
+
+    /* ── Todo List ── */
+    #todo-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .todo-item {
+      background: var(--surface);
+      border-radius: var(--radius-item);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 10px 10px 2px;
+      box-shadow: var(--shadow-1);
+      border: 2px solid transparent;
+      cursor: grab;
+      user-select: none;
+      transition: box-shadow 0.2s, opacity 0.2s, border-color 0.1s;
+    }
+
+    .todo-item:active { cursor: grabbing; }
+    .todo-item:hover  { box-shadow: var(--shadow-2); }
+    .todo-item.dragging         { opacity: 0.4; box-shadow: none; }
+    .todo-item.drag-over-top    { border-top-color:    var(--primary); }
+    .todo-item.drag-over-bottom { border-bottom-color: var(--primary); }
+
+    .drag-handle {
+      color: var(--outline-variant);
+      font-size: 20px;
+      flex-shrink: 0;
+      padding: 0 4px;
+      display: flex;
+      align-items: center;
+    }
+
+    .todo-item input[type="checkbox"] {
+      width: 20px;
+      height: 20px;
+      accent-color: var(--primary);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .item-priority-select {
+      font-family: inherit;
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 3px 7px;
+      border-radius: 6px;
+      border: none;
+      flex-shrink: 0;
+      cursor: pointer;
+      outline: none;
+      appearance: none;
+      -webkit-appearance: none;
+      text-align: center;
+    }
+
+    .item-priority-select option  { background: #fff; color: #374151; font-weight: normal; }
+    .item-priority-select.high    { background: var(--high-bg);   color: var(--high-fg); }
+    .item-priority-select.medium  { background: var(--medium-bg); color: var(--medium-fg); }
+    .item-priority-select.low     { background: var(--low-bg);    color: var(--low-fg); }
+
+    .todo-text {
+      flex: 1;
+      font-size: 0.95rem;
+      color: var(--on-surface);
+      word-break: break-all;
+      line-height: 1.45;
+    }
+
+    .todo-item.done .todo-text {
+      text-decoration: line-through;
+      color: var(--outline);
+    }
+
+    .delete-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: none;
+      background: transparent;
+      color: var(--outline);
+      cursor: pointer;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .delete-btn:hover { background: var(--error-bg); color: var(--error); }
+    .delete-btn .material-icons-round { font-size: 20px; }
+
+    .empty-state {
+      text-align: center;
+      padding: 56px 16px;
+      color: var(--on-surface-sub);
+    }
+
+    .empty-state .material-icons-round {
+      font-size: 60px;
+      color: var(--outline-variant);
+      display: block;
+      margin-bottom: 14px;
+    }
+
+    .empty-state p { font-size: 0.95rem; line-height: 1.6; }
+
+    /* ── Responsive ── */
+    @media (max-width: 480px) {
+      .app-bar { height: 56px; }
+      .app-bar-title { font-size: 1.1rem; }
+      .user-email { display: none; }
+      .container { padding: 16px 12px 80px; gap: 12px; }
+      .input-card { padding: 16px; }
+      .auth-card { padding: 28px 20px; }
+    }
+
+    @media (min-width: 640px) {
+      .container { padding: 28px 24px 80px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 로딩 -->
+  <div id="loading-screen">
+    <div class="spinner"></div>
+  </div>
+
+  <!-- 인증 화면 -->
+  <div id="auth-screen" style="display:none">
+    <div class="auth-card">
+      <div class="auth-logo">
+        <span class="material-icons-round">checklist</span>
+        <h1>오늘 할일</h1>
+        <p id="auth-subtitle">로그인하여 시작하세요</p>
+      </div>
+
+      <form class="auth-form" onsubmit="handleAuth(event)">
+        <div class="field-wrap">
+          <input id="auth-email" type="email" placeholder=" " autocomplete="email" required>
+          <label for="auth-email">이메일</label>
+        </div>
+        <div class="field-wrap">
+          <input id="auth-password" type="password" placeholder=" " autocomplete="current-password" required minlength="6">
+          <label for="auth-password">비밀번호 (6자 이상)</label>
+        </div>
+        <div id="auth-msg" class="auth-msg"></div>
+        <button type="submit" class="auth-submit" id="auth-submit-btn">로그인</button>
+        <p class="auth-toggle">
+          <span id="auth-toggle-label">계정이 없으신가요?</span>
+          <button type="button" id="auth-toggle-btn" onclick="toggleAuthMode()">회원가입</button>
+        </p>
+      </form>
+    </div>
+  </div>
+
+  <!-- 앱 화면 -->
+  <div id="app-screen" style="display:none">
+    <header class="app-bar">
+      <span class="app-bar-title">오늘 할일</span>
+      <span class="user-email" id="user-email-display"></span>
+      <button class="logout-btn" onclick="signOut()">
+        <span class="material-icons-round">logout</span>
+        로그아웃
+      </button>
+    </header>
+
+    <div class="container">
+      <div class="input-card">
+        <div class="field-wrap">
+          <input id="todo-input" type="text" placeholder=" ">
+          <label for="todo-input">할 일을 입력하세요</label>
+        </div>
+        <div class="input-actions">
+          <div class="seg-group">
+            <button class="seg-btn" data-value="high" onclick="selectPriority('high')">높음</button>
+            <button class="seg-btn active-medium" data-value="medium" onclick="selectPriority('medium')">중간</button>
+            <button class="seg-btn" data-value="low" onclick="selectPriority('low')">낮음</button>
+          </div>
+          <button class="add-btn" id="add-btn" onclick="addTodo()">
+            <span class="material-icons-round">add</span>
+            추가
+          </button>
+        </div>
+      </div>
+
+      <ul id="todo-list"></ul>
+    </div>
+  </div>
+
+  <script>
+    // ═══════════════════════════════════════════════════════
+    // ① Supabase 설정 — 아래 두 값을 본인 프로젝트 값으로 교체하세요
+    //    Project Settings → API 에서 확인 가능
+    // ═══════════════════════════════════════════════════════
+    const SUPABASE_URL      = 'https://azbfhsjftiaflkxsuxbb.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF6YmZoc2pmdGlhZmxreHN1eGJiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg1NTIzMjIsImV4cCI6MjA5NDEyODMyMn0.sOjHkw3XYvh3id-3wp524-3aHO7l2oKffNBbfs5Q9aw';
+
+    // 키가 설정되지 않은 경우 안내
+    if (SUPABASE_URL.includes('xxxxxxxxx') || SUPABASE_ANON_KEY.endsWith('...')) {
+      document.getElementById('loading-screen').innerHTML = `
+        <div style="text-align:center;padding:32px;font-family:'Noto Sans KR',sans-serif;max-width:400px">
+          <span style="font-size:48px;color:#C62828;display:block;margin-bottom:12px">⚠️</span>
+          <p style="font-size:1rem;font-weight:600;color:#1A1C1E;margin-bottom:8px">Supabase 설정이 필요합니다</p>
+          <p style="font-size:0.875rem;color:#44474F;line-height:1.6">
+            index.html 상단의<br>
+            <code style="background:#F3F6FB;padding:2px 6px;border-radius:4px">SUPABASE_URL</code>과
+            <code style="background:#F3F6FB;padding:2px 6px;border-radius:4px">SUPABASE_ANON_KEY</code>를<br>
+            프로젝트 값으로 교체해 주세요.
+          </p>
+        </div>`;
+      throw new Error('Supabase credentials not configured');
+    }
+
+    const { createClient } = window.supabase;
+    const db = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    // ── 상태 ──
+    let currentUser      = null;
+    let cachedTodos      = [];
+    let selectedPriority = 'medium';
+    let authMode         = 'login';
+    let dragId           = null;
+
+    // ═══════════════════════════════════════════════════════
+    // 화면 전환
+    // ═══════════════════════════════════════════════════════
+    function showScreen(name) {
+      document.getElementById('loading-screen').style.display = 'none';
+      document.getElementById('auth-screen').style.display   = name === 'auth' ? 'flex'  : 'none';
+      document.getElementById('app-screen').style.display    = name === 'app'  ? 'block' : 'none';
+    }
+
+    // ═══════════════════════════════════════════════════════
+    // 인증
+    // ═══════════════════════════════════════════════════════
+    function toggleAuthMode() {
+      authMode = authMode === 'login' ? 'signup' : 'login';
+      const isLogin = authMode === 'login';
+      document.getElementById('auth-submit-btn').textContent  = isLogin ? '로그인'    : '회원가입';
+      document.getElementById('auth-subtitle').textContent    = isLogin ? '로그인하여 시작하세요' : '새 계정을 만드세요';
+      document.getElementById('auth-toggle-label').textContent = isLogin ? '계정이 없으신가요?' : '이미 계정이 있으신가요?';
+      document.getElementById('auth-toggle-btn').textContent  = isLogin ? '회원가입'  : '로그인';
+      setAuthMsg('');
+    }
+
+    function setAuthMsg(text, type = 'error') {
+      const el = document.getElementById('auth-msg');
+      el.className  = 'auth-msg' + (text ? ` ${type}` : '');
+      el.textContent = text;
+    }
+
+    function translateError(msg) {
+      if (msg.includes('Invalid login credentials'))    return '이메일 또는 비밀번호가 올바르지 않습니다.';
+      if (msg.includes('User already registered'))      return '이미 가입된 이메일입니다.';
+      if (msg.includes('Email not confirmed'))          return '이메일 인증을 완료해 주세요.';
+      if (msg.includes('Password should be at least')) return '비밀번호는 6자 이상이어야 합니다.';
+      if (msg.includes('Unable to validate email'))    return '올바른 이메일 형식이 아닙니다.';
+      if (msg.includes('rate limit'))                  return '잠시 후 다시 시도해 주세요.';
+      return msg;
+    }
+
+    async function handleAuth(e) {
+      e.preventDefault();
+      const email    = document.getElementById('auth-email').value.trim();
+      const password = document.getElementById('auth-password').value;
+      const btn      = document.getElementById('auth-submit-btn');
+
+      btn.disabled = true;
+      setAuthMsg('');
+
+      try {
+        if (authMode === 'login') {
+          const { error } = await db.auth.signInWithPassword({ email, password });
+          if (error) setAuthMsg(translateError(error.message));
+        } else {
+          const { data, error } = await db.auth.signUp({ email, password });
+          if (error) {
+            setAuthMsg(translateError(error.message));
+          } else if (!data.session) {
+            setAuthMsg('가입 확인 이메일을 발송했습니다. 이메일을 확인한 뒤 로그인해 주세요.', 'success');
+          }
+        }
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function signOut() {
+      await db.auth.signOut();
+    }
+
+    // 인증 상태 변화 감지 (페이지 로드 시 세션 복원 포함)
+    db.auth.onAuthStateChange((event, session) => {
+      currentUser = session?.user ?? null;
+      if (currentUser) {
+        document.getElementById('user-email-display').textContent = currentUser.email;
+        showScreen('app');
+        loadTodos();
+      } else {
+        cachedTodos = [];
+        showScreen('auth');
+      }
+    });
+
+    // ═══════════════════════════════════════════════════════
+    // Todo CRUD (Supabase DB)
+    // ═══════════════════════════════════════════════════════
+    async function loadTodos() {
+      const { data, error } = await db
+        .from('todos')
+        .select('*')
+        .order('sort_order', { ascending: true });
+
+      if (!error) {
+        cachedTodos = data || [];
+        renderTodos(cachedTodos);
+      }
+    }
+
+    function renderTodos(todos) {
+      const list = document.getElementById('todo-list');
+
+      if (todos.length === 0) {
+        list.innerHTML = `
+          <div class="empty-state">
+            <span class="material-icons-round">checklist</span>
+            <p>오늘 할 일이 없습니다.<br>새 항목을 추가해 보세요!</p>
+          </div>`;
+        return;
+      }
+
+      const sorted = [...todos].sort((a, b) => {
+        if (a.done !== b.done) return a.done ? 1 : -1;
+        return a.sort_order - b.sort_order;
+      });
+
+      cachedTodos = sorted;
+
+      list.innerHTML = sorted.map(todo => {
+        const p = todo.priority || 'medium';
+        return `
+        <li class="todo-item ${todo.done ? 'done' : ''}" data-id="${todo.id}"
+            draggable="true"
+            ondragstart="onDragStart(${todo.id}, event)"
+            ondragend="onDragEnd()"
+            ondragover="onDragOver(${todo.id}, event)"
+            ondragleave="onDragLeave(event)"
+            ondrop="onDropItem(${todo.id}, event)">
+          <span class="drag-handle material-icons-round">drag_indicator</span>
+          <input type="checkbox" ${todo.done ? 'checked' : ''} onchange="toggleTodo(${todo.id}, this.checked)">
+          <select class="item-priority-select ${p}" onchange="changePriority(${todo.id}, this.value)">
+            <option value="high"   ${p === 'high'   ? 'selected' : ''}>높음</option>
+            <option value="medium" ${p === 'medium' ? 'selected' : ''}>중간</option>
+            <option value="low"    ${p === 'low'    ? 'selected' : ''}>낮음</option>
+          </select>
+          <span class="todo-text">${escapeHtml(todo.text)}</span>
+          <button class="delete-btn" onclick="deleteTodo(${todo.id})" title="삭제">
+            <span class="material-icons-round">delete_outline</span>
+          </button>
+        </li>`;
+      }).join('');
+    }
+
+    async function addTodo() {
+      const input = document.getElementById('todo-input');
+      const text  = input.value.trim();
+      if (!text || !currentUser) return;
+
+      const btn = document.getElementById('add-btn');
+      btn.disabled = true;
+
+      const maxOrder = cachedTodos.length > 0
+        ? Math.max(...cachedTodos.map(t => t.sort_order)) + 1
+        : 0;
+
+      const { error } = await db.from('todos').insert({
+        text,
+        priority:   selectedPriority,
+        done:       false,
+        sort_order: maxOrder,
+        user_id:    currentUser.id,
+      });
+
+      btn.disabled = false;
+      if (!error) {
+        input.value = '';
+        input.focus();
+        await loadTodos();
+      }
+    }
+
+    async function toggleTodo(id, done) {
+      await db.from('todos').update({ done }).eq('id', id);
+      await loadTodos();
+    }
+
+    async function changePriority(id, priority) {
+      await db.from('todos').update({ priority }).eq('id', id);
+      await loadTodos();
+    }
+
+    async function deleteTodo(id) {
+      await db.from('todos').delete().eq('id', id);
+      await loadTodos();
+    }
+
+    // ═══════════════════════════════════════════════════════
+    // 드래그 앤 드롭
+    // ═══════════════════════════════════════════════════════
+    function onDragStart(id, e) {
+      dragId = id;
+      e.dataTransfer.effectAllowed = 'move';
+      setTimeout(() => {
+        const el = document.querySelector(`[data-id="${id}"]`);
+        if (el) el.classList.add('dragging');
+      }, 0);
+    }
+
+    function onDragEnd() {
+      document.querySelectorAll('.todo-item').forEach(el => {
+        el.classList.remove('dragging', 'drag-over-top', 'drag-over-bottom');
+      });
+      dragId = null;
+    }
+
+    function onDragOver(targetId, e) {
+      e.preventDefault();
+      if (!dragId || targetId === dragId) return;
+
+      const el = e.currentTarget;
+      const { top, height } = el.getBoundingClientRect();
+      const isTop = e.clientY < top + height / 2;
+
+      document.querySelectorAll('.todo-item').forEach(el => {
+        el.classList.remove('drag-over-top', 'drag-over-bottom');
+      });
+      el.classList.add(isTop ? 'drag-over-top' : 'drag-over-bottom');
+    }
+
+    function onDragLeave(e) {
+      if (!e.currentTarget.contains(e.relatedTarget)) {
+        e.currentTarget.classList.remove('drag-over-top', 'drag-over-bottom');
+      }
+    }
+
+    async function onDropItem(targetId, e) {
+      e.preventDefault();
+      const sourceId = dragId;
+      if (!sourceId || sourceId === targetId) return;
+
+      const dragged = cachedTodos.find(t => t.id === sourceId);
+      const target  = cachedTodos.find(t => t.id === targetId);
+      if (!dragged || !target) return;
+
+      const { top, height } = e.currentTarget.getBoundingClientRect();
+      const insertBefore = e.clientY < top + height / 2;
+
+      dragged.priority = target.priority;
+
+      const rest = cachedTodos.filter(t => t.id !== sourceId);
+      const targetIdx = rest.findIndex(t => t.id === targetId);
+      rest.splice(insertBefore ? targetIdx : targetIdx + 1, 0, dragged);
+
+      // sort_order 일괄 업데이트 + 드래그 항목의 priority 변경
+      await Promise.all(
+        rest.map((todo, idx) => {
+          const updates = { sort_order: idx };
+          if (todo.id === sourceId) updates.priority = dragged.priority;
+          return db.from('todos').update(updates).eq('id', todo.id);
+        })
+      );
+
+      await loadTodos();
+    }
+
+    // ═══════════════════════════════════════════════════════
+    // UI 유틸
+    // ═══════════════════════════════════════════════════════
+    function selectPriority(p) {
+      selectedPriority = p;
+      document.querySelectorAll('.seg-btn').forEach(btn => {
+        btn.className = 'seg-btn';
+        if (btn.dataset.value === p) btn.classList.add(`active-${p}`);
+      });
+    }
+
+    function escapeHtml(str) {
+      return str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    document.getElementById('todo-input').addEventListener('keydown', e => {
+      if (e.key === 'Enter') addTodo();
+    });
+  </script>
+</body>
+</html>
